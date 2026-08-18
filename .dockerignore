@@ -1,0 +1,10 @@
+# Never bake local runtime data or secrets into image layers.
+# data/browser_profiles/ holds live Facebook session cookies and .env
+# holds real SMTP/Telegram credentials.
+.env
+data/
+.venv/
+.git/
+__pycache__/
+*.pyc
+.pytest_cache/

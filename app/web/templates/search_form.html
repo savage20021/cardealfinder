@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}{{ "Add" if is_new else "Edit" }} search — Car Deal Finder{% endblock %}
+{% block content %}
+
+<h1>{{ "Add a search" if is_new else "Edit search" }}</h1>
+
+<form method="post" action="/search/save">
+  {% if criteria.id %}
+    <input type="hidden" name="search_id" value="{{ criteria.id }}">
+  {% endif %}
+
+  <fieldset>
+    <legend>General</legend>
+    <div class="form-grid">
+      <div class="field">
+        <label>Search name</label>
+        <input name="name" value="{{ criteria.name }}"
+               placeholder="e.g. Hilux SR5 under 30k" required>
+      </div>
+      <div class="field">
+        <label>&nbsp;</label>
+        <label><input type="checkbox" name="enabled" value="1"
+          {% if criteria.enabled or is_new %}checked{% endif %}> Enabled</label>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Vehicle</legend>
+    <div class="form-grid">
+      <div class="field"><label>Make</label>
+        <input name="make" value="{{ criteria.make or '' }}" placeholder="Toyota"></div>
+      <div class="field"><label>Model</label>
+        <input name="model" value="{{ criteria.model or '' }}" placeholder="Hilux"></div>
+      <div class="field"><label>Variant</label>
+        <input name="variant" value="{{ criteria.variant or '' }}" placeholder="SR5"></div>
+      <div class="field"><label>Year from</label>
+        <input name="year_min" type="number" min="1950" max="2049"
+               value="{{ criteria.year_min or '' }}" placeholder="2018"></div>
+      <div class="field"><label>Year to</label>
+        <input name="year_max" type="number" min="1950" max="2049"
+               value="{{ criteria.year_max or '' }}" placeholder="2024"></div>
+      <div class="field"><label>Transmission</label>
+        <select name="transmission">
+          <option value="">Any</option>
+          <option value="automatic" {% if criteria.transmission == "automatic" %}selected{% endif %}>Automatic</option>
+          <option value="manual" {% if criteria.transmission == "manual" %}selected{% endif %}>Manual</option>
+        </select></div>
+      <div class="field"><label>Fuel type</label>
+        <select name="fuel_type">
+          <option value="">Any</option>
+          {% for f in ["petrol", "diesel", "hybrid", "electric", "lpg"] %}
+          <option value="{{ f }}" {% if criteria.fuel_type == f %}selected{% endif %}>
+            {{ f | capitalize }}</option>
+          {% endfor %}
+        </select></div>
+      <div class="field"><label>Drive type</label>
+        <input name="drive_type" value="{{ criteria.drive_type or '' }}"
+               placeholder="4x4 / AWD / FWD"></div>
+      <div class="field"><label>Colour (optional)</label>
+        <input name="colour" value="{{ criteria.colour or '' }}" placeholder="White"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Price &amp; mileage</legend>
+    <div class="form-grid">
+      <div class="field"><label>Min price ($)</label>
+        <input name="price_min" type="number" min="0"
+               value="{{ criteria.price_min or '' }}" placeholder="15000"></div>
+      <div class="field"><label>Max price ($)</label>
+        <input name="price_max" type="number" min="0"
+               value="{{ criteria.price_max or '' }}" placeholder="30000"></div>
+      <div class="field"><label>Max kilometres</label>
+        <input name="odometer_max" type="number" min="0"
+               value="{{ criteria.odometer_max or '' }}" placeholder="120000"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Location &amp; seller</legend>
+    <div class="form-grid">
+      <div class="field"><label>Postcode</label>
+        <input name="postcode" value="{{ criteria.postcode or '' }}"
+               placeholder="2000"></div>
+      <div class="field"><label>Radius (km)</label>
+        <input name="radius_km" type="number" min="0"
+               value="{{ criteria.radius_km or '' }}" placeholder="100"></div>
+      <div class="field"><label>States (comma-separated)</label>
+        <input name="states" value="{{ criteria.states | join(', ') }}"
+               placeholder="QLD, NSW"></div>
+      <div class="field"><label>Seller</label>
+        <select name="seller_filter">
+          <option value="both" {% if criteria.seller_filter.value == "both" %}selected{% endif %}>Private &amp; dealers</option>
+          <option value="private" {% if criteria.seller_filter.value == "private" %}selected{% endif %}>Private only</option>
+          <option value="dealer" {% if criteria.seller_filter.value == "dealer" %}selected{% endif %}>Dealers only</option>
+        </select></div>
+    </div>
+    <p class="hint">Radius filtering needs the postcode dataset —
+      run <code>python scripts/download_postcodes.py</code> once. Without it,
+      each website's own location search still applies.</p>
+  </fieldset>
+
+  <fieldset>
+    <legend>Keywords</legend>
+    <div class="form-grid">
+      <div class="field"><label>Must include (comma-separated)</label>
+        <textarea name="include_keywords"
+          placeholder="bullbar, canopy, tow bar">{{ criteria.include_keywords | join(", ") }}</textarea></div>
+      <div class="field"><label>Exclude (comma-separated)</label>
+        <textarea name="exclude_keywords"
+          placeholder="hail damage, finance takeover, repairable write off">{{ criteria.exclude_keywords | join(", ") }}</textarea></div>
+      <div class="field"><label>Condition bonuses (boost deal score)</label>
+        <textarea name="condition_keywords">{{ criteria.condition_keywords | join(", ") }}</textarea></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Who gets emailed</legend>
+    <div class="field">
+      <label>Email recipients for this search (comma-separated)</label>
+      <textarea name="recipients"
+        placeholder="me@example.com, dave@example.com">{{ criteria.recipients | join(", ") }}</textarea>
+      <p class="hint">Leave blank to use the default <code>EMAIL_TO</code>
+        list from <code>.env</code>. Set it to send a mate only the searches
+        they care about. Addresses are always BCC'd, so recipients never see
+        each other. (Telegram alerts always go to your own chat.)</p>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Websites for this search</legend>
+    <div class="checkbox-row">
+      {% for src in sources %}
+      <label><input type="checkbox" name="sources" value="{{ src }}"
+        {% if src in criteria.sources %}checked{% endif %}> {{ src }}</label>
+      {% endfor %}
+    </div>
+    <p class="hint">Leave all unticked to use every website enabled on the
+      dashboard.</p>
+  </fieldset>
+
+  <button class="btn btn-primary" type="submit">Save search</button>
+  <a class="btn" href="/">Cancel</a>
+</form>
+
+{% endblock %}

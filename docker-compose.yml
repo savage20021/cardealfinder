@@ -1,0 +1,17 @@
+services:
+  cardealfinder:
+    build: .
+    container_name: cardealfinder
+    ports:
+      # Loopback only — the dashboard has no authentication, so don't
+      # expose it to the LAN. Change to "8321:8321" only behind a VPN
+      # or trusted network.
+      - "127.0.0.1:8321:8321"
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+    volumes:
+      # Persist the SQLite database, runtime state and postcode data.
+      - ./data:/app/data
+    restart: unless-stopped

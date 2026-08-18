@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+
+# Runtime data — never commit. browser_profiles/ in particular holds live
+# Facebook session cookies, and the logs contain local paths.
+data/

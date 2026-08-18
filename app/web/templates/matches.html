@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Matches &mdash; Car Deal Finder{% endblock %}
+{% block content %}
+
+<h1>Match history</h1>
+
+<form method="get" action="/matches" class="inline">
+  <select name="search_id" onchange="this.form.submit()">
+    <option value="">All searches</option>
+    {% for s in searches %}
+    <option value="{{ s.id }}" {% if search_id == s.id %}selected{% endif %}>
+      {{ s.name }}</option>
+    {% endfor %}
+  </select>
+</form>
+
+<div class="card section">
+  {% for m in matches %}
+    {% set l = m.listing.data %}
+    <div class="match-card">
+      {% if l.image_urls %}
+        <img src="{{ l.image_urls[0] }}" alt="" loading="lazy">
+      {% else %}<div class="placeholder">&#128663;</div>{% endif %}
+      <div style="flex:1;">
+        <h3><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title }}</a></h3>
+        <div class="match-meta">
+          <span class="badge {{ m.match_type }}">{{ m.match_type.replace("_", " ") }}</span>
+          {% if m.deal_score is not none %}
+            <span class="score">{{ "%.1f" | format(m.deal_score) }}/10</span>
+          {% endif %}
+          {% if l.price %}${{ "{:,}".format(l.price) }}{% else %}POA{% endif %}
+          {% if l.odometer_km %} &middot; {{ "{:,}".format(l.odometer_km) }} km{% endif %}
+          {% if l.location %} &middot; {{ l.location }}{% endif %}
+          &middot; {{ l.source }} &middot; seller: {{ l.seller_type }}
+          &middot; matched {{ m.matched_at | localdt }}
+          {% if m.notified_at %} &middot; notified &#10003;{% endif %}
+          {% if m.favourite %} &middot; &#11088; favourite{% endif %}
+        </div>
+        {% if m.reasons %}
+        <ul class="reasons">
+          {% for r in m.reasons[:6] %}<li>{{ r }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      <form class="inline" method="post" action="/match/{{ m.id }}/favourite">
+        <input type="hidden" name="value" value="{{ 'false' if m.favourite else 'true' }}">
+        <button class="linklike" title="Toggle favourite">
+          {{ "&#9733;" | safe if m.favourite else "&#9734;" | safe }}</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="hint">No matches recorded yet.</p>
+  {% endfor %}
+</div>
+
+{% endblock %}

@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="grid cols-4">
+  <div class="card">
+    <h2>Searches</h2>
+    <div class="stat">{{ searches | length }}
+      <small>{{ searches | selectattr("enabled") | list | length }} enabled</small>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Total matches</h2>
+    <div class="stat">{{ counts.values() | sum }}
+      <small><a href="/matches">view all</a></small>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Last scan</h2>
+    <div class="stat" style="font-size:1.1rem;">
+      {% if scan_running %}
+        <span class="badge running">Scan running&hellip;</span>
+      {% elif last_scan %}
+        {{ last_scan.started_at | localdt }}
+        <small>
+          {{ last_scan.listings_found }} listings &middot;
+          {{ last_scan.new_matches }} new &middot;
+          {{ last_scan.status }}
+        </small>
+      {% else %}
+        Never <small>run your first scan</small>
+      {% endif %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Next scheduled</h2>
+    <div class="stat" style="font-size:1.1rem;">
+      {% if next_run %}
+        {{ next_run | localdt }}
+      {% else %}
+        Disabled
+      {% endif %}
+      <form class="inline" method="post" action="/settings/interval">
+        <small>
+          every
+          <select name="hours" onchange="this.form.submit()">
+            {% for h in [1, 6, 12, 24] %}
+              <option value="{{ h }}"
+                {% if runtime.effective_interval_hours() == h %}selected{% endif %}>
+                {{ h }}h</option>
+            {% endfor %}
+            <option value="0"
+              {% if runtime.effective_interval_hours() == 0 %}selected{% endif %}>
+              off</option>
+          </select>
+        </small>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="section card">
+  <h2>Current searches</h2>
+  <form class="inline" method="post" action="/scan/run">
+    <button class="btn btn-primary" {% if scan_running %}disabled{% endif %}>
+      {% if scan_running %}Scan in progress&hellip;{% else %}&#9654; Run scan now{% endif %}
+    </button>
+  </form>
+  <a class="btn" href="/search/new">+ Add search</a>
+  {% if searches %}
+  <table style="margin-top:14px;">
+    <tr><th>Name</th><th>Criteria</th><th>Matches</th><th>Status</th><th></th></tr>
+    {% for s in searches %}
+    <tr>
+      <td><strong>{{ s.name }}</strong></td>
+      <td>{{ s.describe() }}</td>
+      <td><a href="/matches?search_id={{ s.id }}">{{ counts[s.id] }}</a></td>
+      <td>
+        <form class="inline" method="post" action="/search/{{ s.id }}/toggle">
+          <button class="linklike">
+            {% if s.enabled %}<span class="badge on">enabled</span>
+            {% else %}<span class="badge off">paused</span>{% endif %}
+          </button>
+        </form>
+      </td>
+      <td class="row-actions">
+        <a class="btn btn-sm" href="/search/{{ s.id }}">Edit</a>
+        <form class="inline" method="post" action="/search/{{ s.id }}/delete"
+              onsubmit="return confirm('Delete this search and its match history?');">
+          <button class="btn btn-sm btn-danger">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+    <p class="hint" style="margin-top:12px;">
+      No searches yet &mdash; add one to start finding deals.</p>
+  {% endif %}
+</div>
+
+<div class="grid cols-2 section">
+  <div class="card">
+    <h2>Websites</h2>
+    <table>
+      {% for src in sources %}
+      <tr>
+        <td>{{ src.display }}
+          {% if src.browser %}<span class="hint">(browser)</span>{% endif %}
+          {% if src.default_off %}
+            <span class="hint" title="Off by default — check site terms before enabling">&#9888;</span>
+          {% endif %}
+        </td>
+        <td style="text-align:right;">
+          <form class="inline" method="post"
+                action="/settings/source/{{ src.name }}/toggle">
+            <button class="linklike">
+              {% if src.enabled %}<span class="badge on">on</span>
+              {% else %}<span class="badge off">off</span>{% endif %}
+            </button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Notifications</h2>
+    <table>
+      <tr>
+        <td>&#128231; Email</td>
+        <td style="text-align:right;">
+          <form class="inline" method="post"
+                action="/settings/channel/email/toggle">
+            <button class="linklike">
+              {% if runtime.email_on() %}<span class="badge on">on</span>
+              {% else %}<span class="badge off">off</span>{% endif %}
+            </button>
+          </form>
+        </td>
+      </tr>
+      <tr>
+        <td>&#9992;&#65039; Telegram</td>
+        <td style="text-align:right;">
+          <form class="inline" method="post"
+                action="/settings/channel/telegram/toggle">
+            <button class="linklike">
+              {% if runtime.telegram_on() %}<span class="badge on">on</span>
+              {% else %}<span class="badge off">off</span>{% endif %}
+            </button>
+          </form>
+        </td>
+      </tr>
+    </table>
+    <p class="hint">SMTP and Telegram credentials are set in the
+      <code>.env</code> file.</p>
+  </div>
+</div>
+
+<div class="section card">
+  <h2>Latest matches</h2>
+  {% for m in matches %}
+    {% set l = m.listing.data %}
+    <div class="match-card">
+      {% if l.image_urls %}
+        <img src="{{ l.image_urls[0] }}" alt="" loading="lazy">
+      {% else %}<div class="placeholder">&#128663;</div>{% endif %}
+      <div>
+        <h3><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title }}</a></h3>
+        <div class="match-meta">
+          <span class="badge {{ m.match_type }}">{{ m.match_type.replace("_", " ") }}</span>
+          {% if m.deal_score is not none %}
+            <span class="score">{{ "%.1f" | format(m.deal_score) }}/10</span>
+          {% endif %}
+          {% if l.price %}${{ "{:,}".format(l.price) }}{% else %}POA{% endif %}
+          {% if l.odometer_km %} &middot; {{ "{:,}".format(l.odometer_km) }} km{% endif %}
+          {% if l.location %} &middot; {{ l.location }}{% endif %}
+          &middot; {{ l.source }}
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <p class="hint">No matches yet.</p>
+  {% endfor %}
+</div>
+
+<div class="section card">
+  <h2>Scan log</h2>
+  <table>
+    <tr><th>Started</th><th>Status</th><th>Trigger</th><th>Listings</th>
+        <th>New matches</th><th>Errors</th></tr>
+    {% for log in logs %}
+    <tr>
+      <td>{{ log.started_at | localdt }}</td>
+      <td>
+        <span class="badge {% if log.status == 'success' %}on{% elif log.status == 'running' %}running{% else %}off{% endif %}">
+          {{ log.status }}</span>
+      </td>
+      <td>{{ log.trigger }}</td>
+      <td>{{ log.listings_found }}
+        <span class="hint">
+          {% for src, count in log.source_stats.items() %}
+            {{ src }}:{{ count }}{% if not loop.last %}, {% endif %}
+          {% endfor %}
+        </span>
+      </td>
+      <td>{{ log.new_matches }}</td>
+      <td class="error-text">{{ log.errors | join("; ") }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="hint">No scans yet.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+{% endblock %}
+{% block scripts %}
+<script>
+  // While a scan runs, poll status and reload when it finishes.
+  {% if scan_running %}
+  const poll = setInterval(async () => {
+    const r = await fetch("/api/status");
+    const s = await r.json();
+    if (!s.scan_running) { clearInterval(poll); location.reload(); }
+  }, 3000);
+  {% endif %}
+</script>
+{% endblock %}
