@@ -5,11 +5,14 @@ Run with:  uvicorn app.main:app  (or `python run.py`)
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 from contextlib import asynccontextmanager
 from logging.handlers import RotatingFileHandler
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import BASE_DIR, get_settings
@@ -57,6 +60,45 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Car Deal Finder", lifespan=lifespan)
+
+
+def _is_trusted_host(host_header: str) -> bool:
+    """Allow localhost and IP-literal hosts; reject DNS names.
+
+    Blocks DNS-rebinding (a malicious page on attacker.example resolving
+    to 127.0.0.1 still arrives with the attacker's name in the Host
+    header) while keeping localhost, Docker, and LAN-by-IP access working.
+    """
+    if not host_header:
+        return False
+    host = host_header.strip()
+    if host.startswith("["):  # bracketed IPv6, e.g. [::1]:8321
+        host = host[1 : host.find("]")]
+    else:
+        host = host.rsplit(":", 1)[0]
+    if host.lower() == "localhost":
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+@app.middleware("http")
+async def _reject_untrusted_requests(request, call_next):
+    if not _is_trusted_host(request.headers.get("host", "")):
+        return PlainTextResponse("Forbidden", status_code=403)
+    if request.method == "POST":
+        # Browsers send Origin on cross-origin POSTs; a mismatch means a
+        # foreign web page is blind-POSTing at the dashboard (CSRF) — it
+        # could otherwise delete searches or trigger scans.
+        origin = request.headers.get("origin")
+        if origin and urlsplit(origin).netloc != request.headers.get("host", ""):
+            return PlainTextResponse("Forbidden", status_code=403)
+    return await call_next(request)
+
+
 app.mount(
     "/static",
     StaticFiles(directory=BASE_DIR / "app" / "web" / "static"),
